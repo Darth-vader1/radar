@@ -97,7 +97,8 @@ class LeverPostingsAdapter(SourceAdapter[NormalizedJob]):
         company_name = str(raw.get("company_name") or "Tech Employer").strip()
         title = str(raw.get("text") or "").strip()
 
-        categories = raw.get("categories") if isinstance(raw.get("categories"), dict) else {}
+        raw_cats = raw.get("categories")
+        categories: dict[str, Any] = raw_cats if isinstance(raw_cats, dict) else {}
         location_text = str(categories.get("location") or "").strip() or None
         workplace_type = str(raw.get("workplaceType") or "").strip().lower()
         if workplace_type == "remote" and location_text and "remote" not in location_text.lower():

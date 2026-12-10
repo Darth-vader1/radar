@@ -79,6 +79,7 @@ class ArbeitnowJobsAdapter(SourceAdapter[NormalizedJob]):
         location = str(raw.get("location") or "").strip()
         is_remote = bool(raw.get("remote"))
 
+        location_text: Optional[str]
         if is_remote and location and "remote" not in location.lower():
             location_text = f"{location} (Remote)"
         elif is_remote:

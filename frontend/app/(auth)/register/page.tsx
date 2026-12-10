@@ -37,6 +37,15 @@ export default function RegisterPage() {
         return;
       }
 
+      try {
+        sessionStorage.setItem(
+          "radar_prefill_login",
+          JSON.stringify({ email, password })
+        );
+      } catch {
+        // Ignore storage errors in restricted browsing modes
+      }
+
       setSuccess(true);
       setTimeout(() => {
         router.push("/login");

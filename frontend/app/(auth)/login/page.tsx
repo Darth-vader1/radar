@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Radar, ArrowRight, ShieldCheck, AlertCircle, Eye, EyeOff } from "lucide-react";
@@ -14,6 +14,19 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("radar_prefill_login");
+      if (!raw) return;
+      sessionStorage.removeItem("radar_prefill_login");
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.email === "string") setEmail(parsed.email);
+      if (typeof parsed?.password === "string") setPassword(parsed.password);
+    } catch {
+      // Ignore storage/parse errors
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

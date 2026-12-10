@@ -18,11 +18,12 @@ from app.modules.scraping.adapter_base import (
 def _artifact(url: str, payload: object, meta: dict | None = None, status: int = 200) -> RawFetchArtifact:
     return RawFetchArtifact(
         seed=DiscoverySeed(url=url, cursor_metadata=meta or {}),
-        status_code=status,
-        headers={"content-type": "application/json"},
-        body_text=json.dumps(payload),
         final_url=url,
+        status_code=status,
+        content_type="application/json",
+        body_text=json.dumps(payload),
         fetched_at=datetime.now(timezone.utc),
+        response_headers={"content-type": "application/json"},
     )
 
 
