@@ -91,6 +91,40 @@ def default_sources() -> list[dict[str, Any]]:
             adapter_config={"min_run_interval_minutes": 360},
         ),
         dict(
+            slug="lever_tech_postings", name="Lever Public Tech Postings",
+            module_type="JOB", source_category="ats_api", base_url="https://api.lever.co/v0/postings",
+            adapter_key="lever_postings", requires_credentials=False, required_env_vars=[],
+            rate_limit_rpm=30, crawl_budget_pages=50,
+            adapter_config={
+                "companies": ["palantir", "spotify", "mistral", "plaid", "paystack"],
+                "request_timeout_seconds": 60,
+            },
+        ),
+        dict(
+            slug="ashby_tech_boards", name="Ashby Public Tech Job Boards",
+            module_type="JOB", source_category="ats_api", base_url="https://api.ashbyhq.com/posting-api/job-board",
+            adapter_key="ashby_boards", requires_credentials=False, required_env_vars=[],
+            rate_limit_rpm=30, crawl_budget_pages=50,
+            adapter_config={
+                "board_tokens": ["linear", "ramp", "replit", "supabase", "vanta", "elevenlabs"],
+                "request_timeout_seconds": 60,
+            },
+        ),
+        dict(
+            slug="jobicy_remote_jobs", name="Jobicy Remote Tech Jobs",
+            module_type="JOB", source_category="job_board_api", base_url="https://jobicy.com/api/v2/remote-jobs",
+            adapter_key="jobicy_jobs", requires_credentials=False, required_env_vars=[],
+            rate_limit_rpm=10, crawl_budget_pages=5,
+            adapter_config={"count": 50, "min_run_interval_minutes": 180},
+        ),
+        dict(
+            slug="arbeitnow_tech_jobs", name="Arbeitnow EMEA & Remote Tech Jobs",
+            module_type="JOB", source_category="job_board_api", base_url="https://www.arbeitnow.com/api/job-board-api",
+            adapter_key="arbeitnow_jobs", requires_credentials=False, required_env_vars=[],
+            rate_limit_rpm=15, crawl_budget_pages=5,
+            adapter_config={"max_pages": 2, "min_run_interval_minutes": 180},
+        ),
+        dict(
             slug="devpost_hackathons", name="Devpost Developer Hackathons & Grants", module_type="EVENT",
             source_category="hackathon_platform", base_url="https://devpost.com/api/hackathons",
             adapter_key="devpost_hackathons", requires_credentials=False, required_env_vars=[],
@@ -114,6 +148,14 @@ def default_sources() -> list[dict[str, Any]]:
             source_category="hackathon_platform", base_url="https://www.mlh.com/seasons",
             adapter_key="mlh_events", collection_method="STRUCTURED_DATA", requires_credentials=False, required_env_vars=[],
             rate_limit_rpm=20, crawl_budget_pages=50, adapter_config={},
+        ),
+        dict(
+            slug="confs_tech_conferences", name="Confs.tech Global Developer Conferences", module_type="EVENT",
+            source_category="conference_directory",
+            base_url="https://raw.githubusercontent.com/tech-conferences/conference-data/main/conferences",
+            adapter_key="confs_tech_events", requires_credentials=False, required_env_vars=[],
+            rate_limit_rpm=20, crawl_budget_pages=10,
+            adapter_config={"topics": ["python", "javascript", "data", "devops", "security"]},
         ),
     ]
     for s in sources:

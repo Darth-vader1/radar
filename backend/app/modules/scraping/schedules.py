@@ -15,10 +15,15 @@ from croniter import croniter
 DEFAULT_SCHEDULES: dict[str, str] = {
     "remotive_tech_jobs": "0 */6 * * *",
     "greenhouse_tech_boards": "0 5 * * *",
+    "lever_tech_postings": "15 5 * * *",
+    "ashby_tech_boards": "30 5 * * *",
+    "jobicy_remote_jobs": "45 5 * * *",
+    "arbeitnow_tech_jobs": "0 6 * * *",
     "devpost_hackathons": "10 4 * * *",
     "mlh_events": "20 4 * * *",
     "zindi_africa_competitions": "30 4 * * *",
     "kaggle_competitions": "40 4 * * *",
+    "confs_tech_conferences": "50 4 * * *",
     "osm_overpass_businesses": "0 1 * * 0",
 }
 

@@ -19,11 +19,16 @@ ADAPTER_MODULES: tuple[str, ...] = (
     # JobRadar
     "app.modules.jobs.adapters.greenhouse",
     "app.modules.jobs.adapters.remotive",
+    "app.modules.jobs.adapters.lever",
+    "app.modules.jobs.adapters.ashby",
+    "app.modules.jobs.adapters.jobicy",
+    "app.modules.jobs.adapters.arbeitnow",
     # EventRadar
     "app.modules.events.adapters.devpost",
     "app.modules.events.adapters.zindi",
     "app.modules.events.adapters.kaggle",
     "app.modules.events.adapters.mlh",
+    "app.modules.events.adapters.confs_tech",
 )
 
 
