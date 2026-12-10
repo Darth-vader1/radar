@@ -80,6 +80,7 @@ export default function BusinessesPage() {
   const [websiteStatus, setWebsiteStatus] = useState("");
   const [minLeadScore, setMinLeadScore] = useState<number>(0);
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
 
   // Scoring Rules Modal
   const [showRulesModal, setShowRulesModal] = useState(false);
@@ -92,7 +93,7 @@ export default function BusinessesPage() {
   const loadBusinesses = async (at = 0) => {
     setLoading(true);
     setOffset(at);
-    const queryParts = [`limit=${PAGE_SIZE}`, `offset=${at}`];
+    const queryParts = [`limit=${PAGE_SIZE}`, `offset=${at}`, `sort_by=${encodeURIComponent(sortBy)}`];
     if (city) queryParts.push(`city=${encodeURIComponent(city)}`);
     if (category) queryParts.push(`category=${encodeURIComponent(category)}`);
     if (websiteStatus) queryParts.push(`website_status=${encodeURIComponent(websiteStatus)}`);
@@ -121,7 +122,7 @@ export default function BusinessesPage() {
   const loadBusinessesRef = useLatest(loadBusinesses);
   useEffect(() => {
     loadBusinessesRef.current(0); // filters changed: back to the first page
-  }, [city, websiteStatus, minLeadScore, loadBusinessesRef]);
+  }, [city, websiteStatus, minLeadScore, sortBy, loadBusinessesRef]);
 
   const handleUpdateRulePoints = async (ruleKey: string, newPoints: number) => {
     const res = await fetchApi(`/businesses/scoring-rules/${ruleKey}`, {
@@ -230,7 +231,7 @@ export default function BusinessesPage() {
 
       {/* Multi-facet Filter Bar */}
       <div className="rounded-xl border border-border bg-card/60 p-4 shadow-sm backdrop-blur-md space-y-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 text-xs">
           {/* City */}
           <div>
             <label className="block text-[11px] font-medium text-muted-foreground mb-1">City</label>
@@ -244,6 +245,21 @@ export default function BusinessesPage() {
               <option value="Abuja">Abuja Central</option>
               <option value="Port Harcourt">Port Harcourt</option>
               <option value="Ibadan">Ibadan</option>
+            </select>
+          </div>
+
+          {/* Sort Order */}
+          <div>
+            <label className="block text-[11px] font-medium text-muted-foreground mb-1">Sort By</label>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="w-full rounded-lg border border-input bg-muted/40 px-2.5 py-1.5 text-foreground focus:border-primary focus:outline-none"
+            >
+              <option value="newest">Newest First</option>
+              <option value="lead_score">Highest Lead Score</option>
+              <option value="oldest">Oldest First</option>
+              <option value="name">Name (A–Z)</option>
             </select>
           </div>
 
@@ -323,19 +339,20 @@ export default function BusinessesPage() {
                 <th className="px-4 py-3 font-semibold">Website Availability</th>
                 <th className="px-4 py-3 font-semibold">Direct Contacts</th>
                 <th className="px-4 py-3 font-semibold">Lead Score</th>
+                <th className="px-4 py-3 font-semibold">Discovered</th>
                 <th className="px-5 py-3 text-right font-semibold">Inspect</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-5 py-8 text-center text-muted-foreground">
                     Discovering businesses in {city}...
                   </td>
                 </tr>
               ) : businesses.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-5 py-8 text-center text-muted-foreground">
                     No businesses matched your search filters. Trigger an OpenStreetMap crawl for {city} in Data Sources.
                   </td>
                 </tr>
@@ -387,6 +404,9 @@ export default function BusinessesPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       {getLeadScoreBadge(b.lead_score)}
+                    </td>
+                    <td className="px-4 py-3.5 text-muted-foreground whitespace-nowrap">
+                      {formatDate(b.discovered_at)}
                     </td>
                     <td className="px-5 py-3.5 text-right text-muted-foreground">
                       <ChevronRight className="h-4 w-4 ml-auto" />

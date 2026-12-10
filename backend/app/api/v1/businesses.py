@@ -37,6 +37,7 @@ async def list_businesses(
     has_email: Optional[bool] = Query(None),
     has_phone: Optional[bool] = Query(None),
     search: Optional[str] = Query(None),
+    sort_by: str = Query("newest", pattern="^(newest|oldest|lead_score|name)$"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -45,9 +46,16 @@ async def list_businesses(
     """
     Search and filter businesses discovered by BusinessRadar.
     Supports multi-facet filtering by geographic region, category, website status,
-    contact availability, and lead score threshold.
+    contact availability, lead score threshold, and sort ordering (defaults to newest first).
     """
-    stmt = select(Business).order_by(desc(Business.lead_score), desc(Business.discovered_at))
+    if sort_by == "lead_score":
+        stmt = select(Business).order_by(desc(Business.lead_score), desc(Business.discovered_at), Business.id)
+    elif sort_by == "oldest":
+        stmt = select(Business).order_by(Business.discovered_at.asc(), desc(Business.lead_score), Business.id)
+    elif sort_by == "name":
+        stmt = select(Business).order_by(func.lower(Business.name).asc(), Business.id)
+    else:
+        stmt = select(Business).order_by(desc(Business.discovered_at), desc(Business.lead_score), Business.id)
 
     if country:
         stmt = stmt.where(func.lower(Business.country) == country.lower())

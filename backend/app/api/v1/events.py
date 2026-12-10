@@ -43,6 +43,7 @@ async def list_events(
     ),
     deadline_before: Optional[datetime] = Query(None),
     search: Optional[str] = Query(None),
+    sort_by: str = Query("newest", pattern="^(newest|deadline|prize|oldest)$"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -50,12 +51,28 @@ async def list_events(
 ):
     """
     Search and filter hackathons, competitions, grants and events discovered by EventRadar.
-    Ordered by soonest registration deadline first (events without a deadline last).
+    Defaults to newest discovered first; also supports sorting by deadline, prize pool, or oldest.
     """
-    stmt = select(Event).order_by(
-        Event.registration_deadline.asc().nulls_last(),
-        desc(Event.discovered_at),
-    )
+    if sort_by == "deadline":
+        stmt = select(Event).order_by(
+            Event.registration_deadline.asc().nulls_last(),
+            desc(Event.discovered_at),
+            Event.id,
+        )
+    elif sort_by == "prize":
+        stmt = select(Event).order_by(
+            Event.prize_amount_usd_est.desc().nulls_last(),
+            desc(Event.discovered_at),
+            Event.id,
+        )
+    elif sort_by == "oldest":
+        stmt = select(Event).order_by(Event.discovered_at.asc(), Event.id)
+    else:
+        stmt = select(Event).order_by(
+            desc(Event.discovered_at),
+            Event.registration_deadline.asc().nulls_last(),
+            Event.id,
+        )
 
     if event_type:
         stmt = stmt.where(Event.event_type == event_type.upper())

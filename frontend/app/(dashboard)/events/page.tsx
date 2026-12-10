@@ -122,6 +122,7 @@ export default function EventsPage() {
   const [hasCashOnly, setHasCashOnly] = useState(false);
   const [studentOnly, setStudentOnly] = useState(false);
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
 
   const requestSeq = useRef(0);
   const [offset, setOffset] = useState(0);
@@ -130,7 +131,7 @@ export default function EventsPage() {
     const seq = ++requestSeq.current;
     setLoading(true);
     setOffset(at);
-    const queryParts = [`reach=${reach}`, `limit=${PAGE_SIZE}`, `offset=${at}`];
+    const queryParts = [`reach=${reach}`, `limit=${PAGE_SIZE}`, `offset=${at}`, `sort_by=${encodeURIComponent(sortBy)}`];
     if (category) queryParts.push(`category=${encodeURIComponent(category)}`);
     if (deliveryMode) queryParts.push(`delivery_mode=${encodeURIComponent(deliveryMode)}`);
     if (hasCashOnly) queryParts.push("has_cash_prizes=true");
@@ -163,7 +164,7 @@ export default function EventsPage() {
   }, []);
   useEffect(() => {
     loadDataRef.current(0); // filters changed: back to the first page
-  }, [reach, category, deliveryMode, hasCashOnly, studentOnly, loadDataRef]);
+  }, [reach, category, deliveryMode, hasCashOnly, studentOnly, sortBy, loadDataRef]);
 
   const chooseReach = (value: Reach) => {
     setReach(value);
@@ -365,6 +366,19 @@ export default function EventsPage() {
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Sort Order */}
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Sort events"
+            className="rounded-lg border border-input bg-card px-2.5 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
+          >
+            <option value="newest">Newest First</option>
+            <option value="deadline">Closing Soonest</option>
+            <option value="prize">Highest Prize Pool</option>
+            <option value="oldest">Oldest First</option>
+          </select>
+
           {/* Delivery Mode */}
           <select
             value={deliveryMode}

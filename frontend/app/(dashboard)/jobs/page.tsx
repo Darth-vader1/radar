@@ -88,6 +88,7 @@ export default function JobsPage() {
   const [employmentType, setEmploymentType] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("");
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
 
   const [offset, setOffset] = useState(0);
   const [total, setTotal] = useState<number | undefined>(undefined);
@@ -95,7 +96,7 @@ export default function JobsPage() {
   const loadJobs = async (at = 0) => {
     setLoading(true);
     setOffset(at);
-    const queryParts = [`limit=${PAGE_SIZE}`, `offset=${at}`];
+    const queryParts = [`limit=${PAGE_SIZE}`, `offset=${at}`, `sort_by=${encodeURIComponent(sortBy)}`];
     if (category) queryParts.push(`category=${encodeURIComponent(category)}`);
     if (remoteStatus) queryParts.push(`remote_status=${encodeURIComponent(remoteStatus)}`);
     if (employmentType) queryParts.push(`employment_type=${encodeURIComponent(employmentType)}`);
@@ -115,7 +116,7 @@ export default function JobsPage() {
   const loadJobsRef = useLatest(loadJobs);
   useEffect(() => {
     loadJobsRef.current(0); // filters changed: back to the first page
-  }, [category, remoteStatus, employmentType, experienceLevel, loadJobsRef]);
+  }, [category, remoteStatus, employmentType, experienceLevel, sortBy, loadJobsRef]);
 
   const handleSelectJob = async (jobId: string) => {
     setDetailLoading(true);
@@ -213,7 +214,22 @@ export default function JobsPage() {
 
       {/* Filter Toolbar */}
       <div className="rounded-xl border border-border bg-card/60 p-4 shadow-sm backdrop-blur-md">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+          {/* Sort Order */}
+          <div>
+            <label className="block text-[11px] font-medium text-muted-foreground mb-1">Sort By</label>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="w-full rounded-lg border border-input bg-muted/40 px-2.5 py-1.5 text-foreground focus:border-primary focus:outline-none"
+            >
+              <option value="newest">Newest First</option>
+              <option value="published">Recently Published</option>
+              <option value="oldest">Oldest First</option>
+              <option value="company">Company (A–Z)</option>
+            </select>
+          </div>
+
           {/* Remote Status */}
           <div>
             <label className="block text-[11px] font-medium text-muted-foreground mb-1">Workplace Type</label>

@@ -30,6 +30,7 @@ async def list_jobs(
     country: Optional[str] = Query(None),
     skill: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
+    sort_by: str = Query("newest", pattern="^(newest|published|oldest|company)$"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -37,13 +38,18 @@ async def list_jobs(
 ):
     """
     Search and filter tech vacancies discovered by JobRadar.
-    Supports filtering by role category, remote status, employment type, seniority, and required skills.
+    Supports filtering by role category, remote status, employment type, seniority, required skills,
+    and sort ordering (defaults to newest discovered first).
     """
-    stmt = (
-        select(Job)
-        .options(selectinload(Job.skills))
-        .order_by(desc(Job.published_at), desc(Job.discovered_at))
-    )
+    stmt = select(Job).options(selectinload(Job.skills))
+    if sort_by == "published":
+        stmt = stmt.order_by(Job.published_at.desc().nulls_last(), desc(Job.discovered_at), Job.id)
+    elif sort_by == "oldest":
+        stmt = stmt.order_by(Job.discovered_at.asc(), Job.id)
+    elif sort_by == "company":
+        stmt = stmt.order_by(func.lower(Job.company_name).asc(), desc(Job.discovered_at), Job.id)
+    else:
+        stmt = stmt.order_by(desc(Job.discovered_at), Job.published_at.desc().nulls_last(), Job.id)
 
     if category:
         stmt = stmt.where(Job.category == category.upper())
