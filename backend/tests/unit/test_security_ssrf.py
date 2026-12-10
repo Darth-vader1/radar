@@ -50,6 +50,7 @@ def test_reject_prohibited_port():
 
 def test_allow_legitimate_public_url(monkeypatch):
     import socket
+
     from app.core import security
 
     monkeypatch.setattr(
