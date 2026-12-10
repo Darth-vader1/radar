@@ -48,7 +48,15 @@ def test_reject_prohibited_port():
         validate_outbound_url("http://example.com:22/ssh", allowed_ports=[80, 443])
 
 
-def test_allow_legitimate_public_url():
+def test_allow_legitimate_public_url(monkeypatch):
+    import socket
+    from app.core import security
+
+    monkeypatch.setattr(
+        security.socket,
+        "getaddrinfo",
+        lambda host, port, *args, **kwargs: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))],
+    )
     # Valid public URL should pass through safely
     url = "https://example.com"
     validated = validate_outbound_url(url)

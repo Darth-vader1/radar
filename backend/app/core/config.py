@@ -4,6 +4,8 @@ from typing import Annotated, List, Optional, Union
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+_DEV_CORS_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8000")
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -41,21 +43,23 @@ class Settings(BaseSettings):
     REGISTER_RATE_LIMIT_PER_HOUR: int = 5
     TRUST_PROXY_HEADERS: bool = False  # honour X-Forwarded-For only behind a trusted proxy
 
-    # CORS
-    BACKEND_CORS_ORIGINS: Annotated[List[str], NoDecode] = [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:8000",
-    ]
+    # CORS. Only needed when a browser calls the API from another origin; when the frontend
+    # proxies /api (Next.js rewrites, e.g. on Vercel) none is needed. In production the local
+    # development defaults below are dropped unless set explicitly.
+    BACKEND_CORS_ORIGINS: Annotated[List[str], NoDecode] = list(_DEV_CORS_ORIGINS)
 
     # Database URLs (Using 127.0.0.1:5433 to avoid collision with any existing local Windows PostgreSQL service)
+    # Any Postgres URL works (postgres://, postgresql://, postgresql+asyncpg://, as hosting
+    # providers such as Render hand out). The async URL and DATABASE_SYNC_URL are derived from
+    # it unless DATABASE_SYNC_URL is set explicitly.
     DATABASE_URL: str = "postgresql+asyncpg://radar_user:radar_secure_pass@127.0.0.1:5433/radar_db"
-    DATABASE_SYNC_URL: str = "postgresql://radar_user:radar_secure_pass@127.0.0.1:5433/radar_db"
+    DATABASE_SYNC_URL: str = ""
 
-    # Redis & Celery
+    # Redis & Celery. Broker and result backend default to REDIS_URL, so one Redis/Valkey
+    # instance (e.g. a Render Key Value) is enough.
     REDIS_URL: str = "redis://localhost:6379/0"
-    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    CELERY_BROKER_URL: str = ""
+    CELERY_RESULT_BACKEND: str = ""
 
     # SSRF & Scraping Politeness
     ENFORCE_SSRF_PROTECTION: bool = True
@@ -119,6 +123,12 @@ class Settings(BaseSettings):
     # Optional 3rd Party API keys
     GOOGLE_PLACES_API_KEY: str | None = None
     GOOGLE_LOOKUPS_PER_MINUTE: int = 20  # live "Look up on Google" calls per user
+
+    # Data retention in days, applied daily (app/modules/scraping/retention.py); 0 = keep forever.
+    RAW_PAYLOAD_RETENTION_DAYS: int = 30
+    SESSION_RETENTION_DAYS: int = 30
+    DEAD_LETTER_RETENTION_DAYS: int = 90
+    AUDIT_LOG_RETENTION_DAYS: int = 365
     WEB_SEARCH_API_KEY: str | None = None
     GOOGLE_CSE_ID: str | None = None
     HUNTER_API_KEY: str | None = None
@@ -141,6 +151,20 @@ class Settings(BaseSettings):
         return self.is_production if self.COOKIE_SECURE is None else self.COOKIE_SECURE
 
     @model_validator(mode="after")
+    def _drop_dev_cors_defaults_in_production(self) -> "Settings":
+        if self.is_production and "BACKEND_CORS_ORIGINS" not in self.model_fields_set:
+            self.BACKEND_CORS_ORIGINS = []
+        return self
+
+    @model_validator(mode="after")
+    def _derive_connection_urls(self) -> "Settings":
+        self.DATABASE_URL = async_database_url(self.DATABASE_URL)
+        self.DATABASE_SYNC_URL = sync_database_url(self.DATABASE_SYNC_URL or self.DATABASE_URL)
+        self.CELERY_BROKER_URL = self.CELERY_BROKER_URL or self.REDIS_URL
+        self.CELERY_RESULT_BACKEND = self.CELERY_RESULT_BACKEND or self.REDIS_URL
+        return self
+
+    @model_validator(mode="after")
     def _refuse_unsafe_production_config(self) -> "Settings":
         if not self.is_production:
             return self
@@ -159,6 +183,33 @@ class Settings(BaseSettings):
         if problems:
             raise ValueError("Refusing to start in production: " + "; ".join(problems))
         return self
+
+
+_SSL_MODES_REQUIRING_TLS = {"require", "verify-ca", "verify-full"}
+
+
+def async_database_url(url: str) -> str:
+    """Any Postgres URL -> postgresql+asyncpg://, translating libpq's sslmode into asyncpg's ssl."""
+    from sqlalchemy.engine import make_url
+
+    u = make_url(url.replace("postgres://", "postgresql://", 1) if url.startswith("postgres://") else url)
+    query = dict(u.query)
+    sslmode = query.pop("sslmode", None)
+    if sslmode in _SSL_MODES_REQUIRING_TLS and "ssl" not in query:
+        query["ssl"] = "require"
+    return u.set(drivername="postgresql+asyncpg", query=query).render_as_string(hide_password=False)
+
+
+def sync_database_url(url: str) -> str:
+    """Any Postgres URL -> postgresql:// (psycopg2), translating asyncpg's ssl back into sslmode."""
+    from sqlalchemy.engine import make_url
+
+    u = make_url(url.replace("postgres://", "postgresql://", 1) if url.startswith("postgres://") else url)
+    query = dict(u.query)
+    ssl = query.pop("ssl", None)
+    if ssl and "sslmode" not in query:
+        query["sslmode"] = "require" if str(ssl).lower() in ("require", "true", "1") else str(ssl)
+    return u.set(drivername="postgresql", query=query).render_as_string(hide_password=False)
 
 
 # Secrets that have shipped in this repo's defaults/examples and must never be used in production.

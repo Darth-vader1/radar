@@ -1,0 +1,110 @@
+# Render Blueprint for RADAR's backend (docs/DEPLOYMENT.md, "Vercel + Render").
+#
+#   radar-api     web service       FastAPI. Runs migrations + seed before each deploy.
+#   radar-worker  background worker Celery worker with the beat scheduler embedded (-B).
+#                                   Keep exactly ONE instance: two would schedule every job twice.
+#   radar-redis   Key Value         Celery broker/results and rate limits (internal only).
+#   radar-db      Postgres          Paid plans include daily backups. The free plan expires
+#                                   after 30 days and has no backups, so don't use it for real data.
+#
+# The frontend runs on Vercel and forwards /api/v1/* here (frontend/next.config.mjs).
+# Values marked `sync: false` are asked for once in the Render dashboard when the Blueprint is
+# first applied; set the rest later under each service's Environment tab.
+
+databases:
+  - name: radar-db
+    databaseName: radar
+    user: radar
+    plan: 0.1c-256mb
+    region: frankfurt
+    postgresMajorVersion: "16"
+    ipAllowList: [] # private network only; use Render's shell or a temporary allow-list entry to connect
+
+services:
+  - type: keyvalue
+    name: radar-redis
+    plan: 256mb
+    region: frankfurt
+    ipAllowList: [] # internal only
+    maxmemoryPolicy: noeviction # never drop queued crawl tasks under memory pressure
+
+  - type: web
+    name: radar-api
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/backend.Dockerfile
+    dockerContext: .
+    plan: 0.5c-512mb
+    region: frankfurt
+    healthCheckPath: /api/v1/health/live
+    preDeployCommand: alembic upgrade head && python -m app.cli seed
+    autoDeployTrigger: checksPass # deploy main only after GitHub CI passes
+    envVars:
+      - fromGroup: radar-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: radar-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: radar-redis
+          property: connectionString
+      - key: WEB_CONCURRENCY
+        value: "2"
+      # No BACKEND_CORS_ORIGINS needed: browsers only talk to Vercel, which forwards /api here.
+      - key: GOOGLE_PLACES_API_KEY # live "Look up on Google"; leave empty to turn it off
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+  - type: worker
+    name: radar-worker
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/backend.Dockerfile
+    dockerContext: .
+    plan: 0.5c-512mb
+    region: frankfurt
+    numInstances: 1 # beat is embedded: never scale this above 1
+    autoDeployTrigger: checksPass
+    dockerCommand: >-
+      celery --quiet -A workers.celery_app worker -B --loglevel=info --concurrency=2
+      --schedule=/tmp/celerybeat-schedule
+    envVars:
+      - fromGroup: radar-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: radar-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: radar-redis
+          property: connectionString
+      # How RADAR identifies itself to the sites it crawls. Use a real, reachable page and email,
+      # e.g. RadarBot/1.0 (+https://your-site.vercel.app; you@example.com)
+      - key: HTTP_USER_AGENT
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY # hand-run Google searches; leave empty to turn it off
+        sync: false
+      - key: KAGGLE_KEY
+        sync: false
+      - key: KAGGLE_USERNAME
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+
+envVarGroups:
+  - name: radar-shared
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY # shared so both services agree; generated once, kept across deploys
+        generateValue: true
+      # Requests reach the API through Vercel and Render's load balancer: take the client IP from
+      # X-Forwarded-For. Login is also limited per account, which doesn't depend on that header.
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: ALLOW_PUBLIC_REGISTRATION # Remotive's terms: don't use their jobs to attract sign-ups
+        value: "false"
+      - key: LOG_FORMAT
+        value: json

@@ -72,16 +72,17 @@ Disallow: /private/
 Allow: /admin/public
 """
         with patch.object(service, "get_redis", side_effect=Exception("No redis")):
-            with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
-                mock_resp = MagicMock()
-                mock_resp.status_code = 200
-                mock_resp.text = robots_content
-                mock_get.return_value = mock_resp
+            with patch("app.core.security.resolve_host", return_value=["93.184.216.34"]):
+                with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
+                    mock_resp = MagicMock()
+                    mock_resp.status_code = 200
+                    mock_resp.text = robots_content
+                    mock_get.return_value = mock_resp
 
-                assert await service.is_allowed("https://example.com/index.html") is True
-                assert await service.is_allowed("https://example.com/admin/settings") is False
-                assert await service.is_allowed("https://example.com/private/data") is False
-                assert await service.is_allowed("https://example.com/admin/public") is True
+                    assert await service.is_allowed("https://example.com/index.html") is True
+                    assert await service.is_allowed("https://example.com/admin/settings") is False
+                    assert await service.is_allowed("https://example.com/private/data") is False
+                    assert await service.is_allowed("https://example.com/admin/public") is True
 
     async def test_bot_specific_disallow(self):
         service = RobotsPolicyService(user_agent="RadarBot/1.0")
@@ -94,14 +95,15 @@ User-agent: *
 Allow: /
 """
         with patch.object(service, "get_redis", side_effect=Exception("No redis")):
-            with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
-                mock_resp = MagicMock()
-                mock_resp.status_code = 200
-                mock_resp.text = robots_content
-                mock_get.return_value = mock_resp
+            with patch("app.core.security.resolve_host", return_value=["93.184.216.34"]):
+                with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
+                    mock_resp = MagicMock()
+                    mock_resp.status_code = 200
+                    mock_resp.text = robots_content
+                    mock_get.return_value = mock_resp
 
-                assert await service.is_allowed("https://example.com/crawler-blocked/") is False
-                assert await service.is_allowed("https://example.com/public-page") is True
+                    assert await service.is_allowed("https://example.com/crawler-blocked/") is False
+                    assert await service.is_allowed("https://example.com/public-page") is True
 
     async def test_get_crawl_delay(self):
         service = RobotsPolicyService(user_agent="RadarBot/1.0")
@@ -111,38 +113,41 @@ User-agent: RadarBot
 Crawl-delay: 2.5
 """
         with patch.object(service, "get_redis", side_effect=Exception("No redis")):
-            with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
-                mock_resp = MagicMock()
-                mock_resp.status_code = 200
-                mock_resp.text = robots_content
-                mock_get.return_value = mock_resp
+            with patch("app.core.security.resolve_host", return_value=["93.184.216.34"]):
+                with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
+                    mock_resp = MagicMock()
+                    mock_resp.status_code = 200
+                    mock_resp.text = robots_content
+                    mock_get.return_value = mock_resp
 
-                delay = await service.get_crawl_delay("https://example.com/page")
-                assert delay == 2.5
+                    delay = await service.get_crawl_delay("https://example.com/page")
+                    assert delay == 2.5
 
     async def test_403_disallow_all(self):
         service = RobotsPolicyService()
 
         with patch.object(service, "get_redis", side_effect=Exception("No redis")):
-            with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
-                mock_resp = MagicMock()
-                mock_resp.status_code = 403
-                mock_resp.text = "Forbidden"
-                mock_get.return_value = mock_resp
+            with patch("app.core.security.resolve_host", return_value=["93.184.216.34"]):
+                with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
+                    mock_resp = MagicMock()
+                    mock_resp.status_code = 403
+                    mock_resp.text = "Forbidden"
+                    mock_get.return_value = mock_resp
 
-                assert await service.is_allowed("https://forbidden.com/anything") is False
+                    assert await service.is_allowed("https://forbidden.com/anything") is False
 
     async def test_404_allow_all(self):
         service = RobotsPolicyService()
 
         with patch.object(service, "get_redis", side_effect=Exception("No redis")):
-            with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
-                mock_resp = MagicMock()
-                mock_resp.status_code = 404
-                mock_resp.text = "Not found"
-                mock_get.return_value = mock_resp
+            with patch("app.core.security.resolve_host", return_value=["93.184.216.34"]):
+                with patch("app.modules.scraping.politeness.get_limited", new_callable=AsyncMock) as mock_get:
+                    mock_resp = MagicMock()
+                    mock_resp.status_code = 404
+                    mock_resp.text = "Not found"
+                    mock_get.return_value = mock_resp
 
-                assert await service.is_allowed("https://notfound.com/anything") is True
+                    assert await service.is_allowed("https://notfound.com/anything") is True
 
     async def test_ssrf_blocked_on_robots_fetch(self):
         """robots.txt for an internal host is never requested; the gateway's own SSRF

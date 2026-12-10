@@ -184,6 +184,11 @@ async def login(payload: UserLogin, request: Request, response: Response, db: As
     await enforce_rate_limit(
         f"login-ip:{ip}", settings.LOGIN_RATE_LIMIT_PER_MINUTE * 6, 60, detail="Too many login attempts."
     )
+    # Per account, regardless of IP: behind a proxy (e.g. Vercel in front of the API) the client IP
+    # comes from a header a caller could forge, so this limit must not depend on it.
+    await enforce_rate_limit(
+        f"login-account:{email}", settings.LOGIN_RATE_LIMIT_PER_MINUTE * 2, 60, detail="Too many login attempts."
+    )
 
     stmt = select(User).where(User.email == email).options(selectinload(User.roles))
     user = await db.scalar(stmt)

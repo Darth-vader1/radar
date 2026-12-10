@@ -55,6 +55,7 @@ def default_sources() -> list[dict[str, Any]]:
             adapter_config={
                 "min_run_interval_minutes": 60,
                 "request_timeout_seconds": 90,  # Overpass queries can take tens of seconds
+                "item_concurrency": 6,  # check 6 businesses' websites at a time (network-bound)
                 "default_countries": ["Nigeria", "Ghana", "Kenya"],
                 "default_cities": ["Lagos", "Abuja", "Ikeja", "Port Harcourt"],
                 "amenities": ["restaurant", "cafe", "fast_food", "pharmacy", "hospital", "bank"],

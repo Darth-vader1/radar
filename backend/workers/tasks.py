@@ -73,6 +73,12 @@ def refresh_event_statuses():
     return {"updated": run_async(refresh)}
 
 
+@celery_app.task(name="tasks.apply_retention")
+def apply_retention():
+    from app.modules.scraping.retention import apply_retention as retain
+    return run_async(retain)
+
+
 @celery_app.task(name="tasks.healthcheck")
 def worker_healthcheck():
     return {"status": "ok", "worker": "celery"}

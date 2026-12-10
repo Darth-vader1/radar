@@ -38,10 +38,11 @@ EXPOSE 8000
 
 # Liveness of the API process. Worker/beat containers override this in compose.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=4)" || exit 1
+    CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/v1/health/live', timeout=4)" || exit 1
 
 # Metrics from all uvicorn worker processes are aggregated through PROMETHEUS_MULTIPROC_DIR,
 # which must start empty on every container start.
-# --proxy-headers: trust X-Forwarded-* from the reverse proxy in front (the API is not
-# published directly; only the proxy can reach it on the internal network).
-CMD ["sh", "-c", "rm -rf \"$PROMETHEUS_MULTIPROC_DIR\" && mkdir -p \"$PROMETHEUS_MULTIPROC_DIR\" && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY} --proxy-headers --forwarded-allow-ips='*' --no-server-header"]
+# --proxy-headers: trust X-Forwarded-* from the reverse proxy in front (Caddy on a single host,
+# or the platform's load balancer on Render).
+# PORT: set by platforms such as Render; 8000 otherwise.
+CMD ["sh", "-c", "rm -rf \"$PROMETHEUS_MULTIPROC_DIR\" && mkdir -p \"$PROMETHEUS_MULTIPROC_DIR\" && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY} --proxy-headers --forwarded-allow-ips='*' --no-server-header"]

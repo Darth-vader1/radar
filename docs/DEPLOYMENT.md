@@ -1,5 +1,99 @@
 # Deploying RADAR
 
+There are two supported ways to run RADAR in production:
+
+- **A. Vercel + Render (managed, recommended).** Vercel serves the Next.js frontend; Render runs
+  the API, the Celery worker, Postgres (with daily backups) and Redis. Nothing to patch or back
+  up yourself. Defined by `render.yaml`.
+- **B. One Docker host (a VPS).** Everything runs from `docker-compose.prod.yml` behind Caddy,
+  which handles HTTPS. Cheapest, but you look after the server, its updates and backups.
+
+Day-to-day operations (deploying, rolling back, restoring, rotating secrets) are in
+`docs/RUNBOOK.md`.
+
+---
+
+## A. Vercel + Render
+
+```
+browser ──https──> Vercel (Next.js) ──/api/v1/* rewrite──> Render: radar-api (FastAPI)
+                                                              │
+                         Render: radar-worker (Celery + beat) ─┼──> radar-db (Postgres)
+                                                              └──> radar-redis (Key Value)
+```
+
+The browser only ever talks to the Vercel domain. Vercel forwards `/api/v1/*` to the API, so
+sign-in cookies are first-party and the API needs no CORS settings.
+
+| Render service | Type | Notes |
+|---|---|---|
+| `radar-api` | Web service (Docker) | Runs `alembic upgrade head && python -m app.cli seed` before every deploy |
+| `radar-worker` | Background worker (Docker) | Celery worker **with the scheduler embedded (`-B`)**. Keep exactly one instance |
+| `radar-db` | Postgres | Use a paid plan: the free plan expires after 30 days and has no backups |
+| `radar-redis` | Key Value | Internal only, `noeviction` so queued crawls are never dropped |
+
+All services are in Render's **Frankfurt** region, the closest to Nigeria.
+
+### First deployment
+
+1. **Push the repository to GitHub** (Render and Vercel both deploy from it).
+2. **Render: create the Blueprint.** Dashboard → New → Blueprint → pick the repository. Render
+   reads `render.yaml` and asks for the values marked `sync: false`:
+   - `HTTP_USER_AGENT` (worker): how RADAR identifies itself to the sites it crawls. Use a real,
+     reachable page and email, e.g. `RadarBot/1.0 (+https://your-site.vercel.app; you@example.com)`.
+     OpenStreetMap's fair-use policy expects a way to contact you.
+   - `GOOGLE_PLACES_API_KEY` (API and worker), `KAGGLE_KEY` and `KAGGLE_USERNAME` (worker),
+     `SENTRY_DSN` (both): optional. Leave a key empty to turn that feature off.
+
+   `SECRET_KEY` is generated for you. `DATABASE_URL` and `REDIS_URL` are wired automatically;
+   the app derives the async and sync database URLs and the Celery URLs from them.
+3. **Wait for the first deploy.** Then open `https://<radar-api>.onrender.com/api/v1/health/ready`;
+   it should report `"ready": true` and `"environment": "production"`. The API's address is shown
+   at the top of the `radar-api` page in Render.
+4. **Create the first administrator** from the `radar-api` service's **Shell** tab in Render
+   (the password is read from the environment, never from the command line):
+   ```bash
+   read -s RADAR_ADMIN_PASSWORD && export RADAR_ADMIN_PASSWORD   # at least 12 characters
+   python -m app.cli create-admin --email you@example.com
+   ```
+5. **Vercel: import the same repository.**
+   - **Root Directory:** `frontend`. The framework preset (Next.js) is detected.
+   - **Environment variable:** `BACKEND_INTERNAL_URL` = the API address from step 3, e.g.
+     `https://radar-api.onrender.com` (no trailing slash). It is read **at build time**, so
+     redeploy the frontend if you ever change it.
+   - Deploy, then sign in on the Vercel address with the administrator from step 4.
+6. **Optional: your own domain.** Add it in Vercel (Settings → Domains). Nothing changes on Render.
+
+### Updating
+
+Push to `main`. Render deploys the API and worker after GitHub CI passes
+(`autoDeployTrigger: checksPass`), running migrations first; Vercel deploys the frontend.
+Running crawls are re-queued if the worker restarts mid-run, because tasks are acknowledged only
+after they finish.
+
+### Things to know
+
+- **Costs.** The worker and the pre-deploy migration step need paid Render instance types, and
+  the database needs a paid plan for backups. Check Render's and Vercel's pricing pages for
+  current amounts.
+- **One worker only.** The scheduler runs inside the worker. Scaling `radar-worker` above one
+  instance would start every scheduled crawl twice. To add crawl capacity, raise its
+  `--concurrency` or instance size instead, or split beat into its own service.
+- **Client IPs.** Requests pass through Vercel and Render's load balancer, so the API reads the
+  visitor's IP from `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`). Someone calling the Render
+  URL directly can forge that header, so login is also limited per account, which doesn't
+  depend on it.
+- **Data retention** runs daily in the worker: raw crawl responses are emptied after 30 days,
+  expired sessions deleted after 30 days, resolved failed tasks after 90, audit logs after 365.
+  Change with `RAW_PAYLOAD_RETENTION_DAYS`, `SESSION_RETENTION_DAYS`,
+  `DEAD_LETTER_RETENTION_DAYS`, `AUDIT_LOG_RETENTION_DAYS` (0 keeps forever).
+- **Registration** stays off (`ALLOW_PUBLIC_REGISTRATION=false`). Remotive's terms forbid using
+  their jobs to attract sign-ups, and Google data is for private use. Add users as an admin.
+
+---
+
+## B. One Docker host
+
 Production runs with `docker-compose.prod.yml` on a single Docker host. Caddy terminates TLS
 (automatic Let's Encrypt certificates) and is the only service with published ports.
 
@@ -18,7 +112,7 @@ backend / worker / beat / migrate ──> postgres, redis   (internal network on
 | `frontend` | Next.js server                                                            |
 | `proxy`    | Caddy: TLS, routing, security headers; hides `/docs` and `/openapi.json`  |
 
-## First deployment
+### First deployment
 
 1. Point your domain's DNS at the host. Open ports 80 and 443.
 2. Create the environment file and fill in real values:
@@ -44,7 +138,7 @@ backend / worker / beat / migrate ──> postgres, redis   (internal network on
 5. Check health: `https://<your-domain>/api/v1/health/ready` should report
    `"ready": true` and `"environment": "production"`.
 
-## Updating
+### Updating
 
 ```bash
 git pull
@@ -117,5 +211,4 @@ never sent.
 - **Local smoke test without a domain:** set `SITE_ADDRESS=radar.test`,
   `PUBLIC_ORIGIN=https://radar.test:8443`, `TLS_MODE=internal`, `HTTP_PORT=8080` and
   `HTTPS_PORT=8443`, then use `curl -k --resolve radar.test:8443:127.0.0.1 https://radar.test:8443/`.
-- Backups, monitoring and log shipping are covered in later phases of
-  `docs/PRODUCTION_READINESS_PLAN.md`.
+- **Backups** on a single host are yours to run: see "Backups" in `docs/RUNBOOK.md`.

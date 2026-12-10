@@ -53,6 +53,7 @@ celery_app.conf.update(
         "dispatch-scheduled-sources": {"task": "tasks.dispatch_scheduled_sources", "schedule": 60.0},
         "reap-stale-runs": {"task": "tasks.reap_stale_runs", "schedule": 300.0},
         "refresh-event-statuses": {"task": "tasks.refresh_event_statuses", "schedule": 3600.0},
+        "apply-retention": {"task": "tasks.apply_retention", "schedule": 24 * 3600.0},
     },
 )
 

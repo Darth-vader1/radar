@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import logging
@@ -59,6 +60,19 @@ def _request_timeout(adapter_config: Optional[dict[str, Any]]) -> float:
         return min(float((adapter_config or {}).get("request_timeout_seconds") or settings.DEFAULT_REQUEST_TIMEOUT), 300.0)
     except (TypeError, ValueError):
         return settings.DEFAULT_REQUEST_TIMEOUT
+
+
+MAX_ITEM_CONCURRENCY = 8  # keeps concurrent item sessions well under the DB pool size
+
+
+def item_concurrency(source: Source) -> int:
+    """How many extracted items to process at once: adapter_config.item_concurrency, else max_concurrency."""
+    config = getattr(source, "adapter_config", None) or {}
+    configured = config.get("item_concurrency", getattr(source, "max_concurrency", None) or 1)
+    try:
+        return max(1, min(int(configured), MAX_ITEM_CONCURRENCY))
+    except (TypeError, ValueError):
+        return 1
 
 
 def seed_to_snapshot(seed: DiscoverySeed) -> dict[str, Any]:
@@ -283,21 +297,17 @@ class PipelineOrchestrator:
                 )
                 continue
 
-            # Process extracted items through Stages 4 to 11
-            for item in items:
+            # Process extracted items through Stages 4 to 11, several at a time: enrichment
+            # (website checks) is network-bound, and each item uses its own DB session.
+            for outcome in await self._process_items(source_run_id, source, adapter, items):
                 records_extracted_count += 1
-                try:
-                    outcome = await self._process_single_item(source_run_id, source, adapter, item)
-                    if outcome == "CREATED":
-                        records_created_count += 1
-                    elif outcome == "UPDATED":
-                        records_updated_count += 1
-                    elif outcome == "DEDUPLICATED":
-                        records_dedup_count += 1
-                    elif outcome in ("STORE_FAILED", "VALIDATION_FAILED"):
-                        errors_count += 1
-                except Exception as item_exc:
-                    logger.warning("Item pipeline processing error: %s", item_exc)
+                if outcome == "CREATED":
+                    records_created_count += 1
+                elif outcome == "UPDATED":
+                    records_updated_count += 1
+                elif outcome == "DEDUPLICATED":
+                    records_dedup_count += 1
+                elif outcome in ("STORE_FAILED", "VALIDATION_FAILED", "ERROR"):
                     errors_count += 1
 
             # Update progress checkpoint periodically
@@ -414,6 +424,22 @@ class PipelineOrchestrator:
             key = _seed_key(snap.get("method", "GET"), snap["url"], snap.get("body"))
             seeds.append(rediscovered.get(key) or seed_from_snapshot(snap))
         return seeds
+
+    async def _process_items(
+        self, source_run_id: uuid.UUID, source: Source, adapter: SourceAdapter, items: list[ExtractedItem]
+    ) -> list[str]:
+        """Runs items concurrently, at most item_concurrency(source) at once. Returns outcomes."""
+        semaphore = asyncio.Semaphore(item_concurrency(source))
+
+        async def run(item: ExtractedItem) -> str:
+            async with semaphore:
+                try:
+                    return await self._process_single_item(source_run_id, source, adapter, item)
+                except Exception as item_exc:
+                    logger.warning("Item pipeline processing error: %s", item_exc)
+                    return "ERROR"
+
+        return list(await asyncio.gather(*(run(item) for item in items)))
 
     async def _process_single_item(
         self,
